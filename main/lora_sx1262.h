@@ -11,7 +11,7 @@
 #define LORA_SPREADING_FACTOR 10
 #define LORA_CODING_RATE 0x01
 #define LORA_PREAMBLE_LENGTH 12
-#define LORA_TX_POWER_DBM 22
+#define LORA_TX_POWER_DBM 22 // max = 22
 
 esp_err_t lora_init(void);
 esp_err_t lora_send(const uint8_t *payload, size_t length);

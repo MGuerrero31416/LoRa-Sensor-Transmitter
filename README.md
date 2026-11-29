@@ -117,6 +117,8 @@ The first successfully transmitted packet after startup has the boot flag set. S
 
 Choose the sensor with `idf.py menuconfig`, then build with `idf.py build`. The `sdkconfig` file stores the selection for the local build. Flash only after confirming the sensor selection, wiring, and gateway configuration.
 
+The Sensor type option is present in the menuconfig generated for this workspace. It appears as a top-level item just after “Partition Table”—it isn’t inside Application Manager or Component config. In the menu, move down to Sensor type, press Enter, choose SEN54 or Modbus RTU, then save with S. If it’s hard to locate, press / in menuconfig and search for SENSOR_TYPE_MODBUS
+
 - Firmware revision and date: `FIRMWARE_REVISION` and `FIRMWARE_DATE` in [main/main.c](main/main.c).
 - Sensor selection and Device ID: choose the sensor in menuconfig. SEN54 uses ID `1`; Modbus RTU uses ID `2`.
 - Transmission interval: `TRANSMIT_PERIOD_MS` in [main/main.c](main/main.c), in milliseconds.

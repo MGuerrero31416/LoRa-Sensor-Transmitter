@@ -19,7 +19,7 @@
 
 const char FIRMWARE_REVISION[] = "2.0.0";
 const char FIRMWARE_DATE[] = "2026_09_25";
-#define TRANSMIT_PERIOD_MS 10000
+#define TRANSMIT_PERIOD_MS 2000
 
 static const char *TAG = "lora_tx";
 
