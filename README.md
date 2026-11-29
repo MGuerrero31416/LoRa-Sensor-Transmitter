@@ -1,6 +1,6 @@
 # ESP32 LoRa Modbus Sensor Transmitter
 
-Wireless sensor transmitter based on the **Heltec WiFi LoRa 32 V3 and V4 (SX1262)**. It supports either the Sensirion SEN54 environmental sensor and a Modbus RTU analog sensor connected through an RS-485 transceiver. 
+Wireless sensor transmitter based on the **Heltec WiFi LoRa 32 V3 and V4 (SX1262)**. It supports either the Sensirion SEN54 environmental sensor or a Modbus RTU analog sensor connected through an RS-485 transceiver.
 
 The current Modbus configuration reads a single unsigned 16-bit analog register. The register mapping, data type, scaling and offset can be adjusted to match the connected sensor. The implementation can also be extended to support multiple registers or other data types.
 
@@ -17,7 +17,7 @@ Choose **Sensor type** in ESP-IDF menuconfig (`idf.py menuconfig`). The default 
 **SEN54** uses Device ID `1` and sends temperature, humidity, PM2.5, and VOC in their original packet fields. 
 **Modbus** uses Device ID `2` and sends its analog register value in the packet's VOC field. Temperature, humidity, and PM2.5 are set to `-1.0` to indicate unavailable measurements.. Use the matching Device ID and sensor selection expected by the gateway. 
 
-Both selections retain the 26-byte packet format and 10-second transmission interval.
+Both selections retain the 26-byte packet format and 2-second transmission interval.
 
 ## Hardware Photos
 
@@ -52,7 +52,9 @@ When **Modbus RTU** is selected, the Modbus master uses UART1 and an external RS
 - UART RTS: `GPIO5` connected to both transceiver DE and active-low `/RE`
 - Transceiver A/B: to the Modbus device's RS-485 pair; connect grounds
 
-GPIO4, GPIO5 and GPIO6 are exposed on the Heltec V4.2.0 header J3 pins 15, 16 and 17, respectively. GPIO5 is not used by the firmware's LoRa or OLED mappings and is configured as the hardware UART RTS direction signal.
+GPIO4, GPIO5 and GPIO6 are exposed on the Heltec V4.2.0 header J3 pins 15, 16 and 17, respectively.
+
+**V4.3 radio wiring conflict:** the V4.3 KCT8103L radio uses GPIO5 as CTX. The existing Modbus RTS mapping also uses GPIO5, so Modbus RS-485 and the V4.3 radio cannot both use GPIO5 simultaneously. Reassign the Modbus RTS pin and update `MODBUS_UART_RTS_GPIO` before using Modbus RTU on a V4.3 board.
 
 The ESP-Modbus RTU master configures UART1 for hardware RS-485 half-duplex operation. No separate GPIO direction-control task is used.
 
@@ -85,6 +87,43 @@ The SSD1306 OLED uses a separate I2C bus:
 - Clock speed: `400000 Hz`
 - Reset GPIO: `GPIO21`
 - Power-enable GPIO: `GPIO36`
+
+GPIO36 is active-low VEXT. It is initialized and held low by the LoRa radio initialization, independently of OLED enable or OLED initialization.
+
+## LoRa Radio and FEM Wiring
+
+The radio implementation targets the Heltec WiFi LoRa 32 V4.3 KCT8103L FEM configuration:
+
+- SX1262 NSS: `GPIO8`
+- SPI SCK: `GPIO9`
+- SPI MOSI: `GPIO10`
+- SPI MISO: `GPIO11`
+- Radio RESET: `GPIO12`
+- Radio BUSY: `GPIO13`
+- Radio DIO1: `GPIO14`
+- FEM power: `GPIO7`
+- FEM CSD: `GPIO2`
+- FEM CTX: `GPIO5`
+- Board VEXT: `GPIO36`, active-low
+
+SX1262 DIO2 controls the KCT8103L CPS function through the RF-switch configuration. CTX is low for RX and high for TX. FEM power and CSD are enabled during radio initialization.
+
+The SX1262 TCXO setting remains 3.3 V with a 5 ms startup delay. The TCXO voltage setting must not be changed without verified hardware information.
+
+LDRO is calculated automatically from the configured spreading factor and bandwidth:
+
+```text
+symbol_duration = 2^SF / LoRa_bandwidth
+LDRO = 1 when symbol_duration >= 16 ms, otherwise 0
+```
+
+For the current 125 kHz bandwidth:
+
+- SF10: LDRO 0
+- SF11: LDRO 1
+- SF12: LDRO 1
+
+The current radio settings are 923 MHz, 125 kHz bandwidth, SF10, coding rate 4/5, preamble length 12, 22 dBm TX power, explicit header, and CRC enabled.
 
 ## LoRa Packet
 
@@ -126,6 +165,7 @@ The Sensor type option is present in the menuconfig generated for this workspace
 - LoRa modulation: `LORA_BANDWIDTH`, `LORA_SPREADING_FACTOR`, `LORA_CODING_RATE`, and `LORA_PREAMBLE_LENGTH` in [main/lora_sx1262.h](main/lora_sx1262.h). These settings must match the gateway.
 - Packet format: `TELEMETRY_PACKET_VERSION` and `TELEMETRY_PACKET_LEN` in [main/telemetry_packet.h](main/telemetry_packet.h). Changes require corresponding gateway updates.
 - OLED I2C address and speed: `OLED_ADDRESS` and `OLED_I2C_FREQUENCY_HZ` in [main/display.h](main/display.h).
+- Board radio/FEM, VEXT, and SPI pin mappings: [main/lora_sx1262.c](main/lora_sx1262.c).
 
 Hardware pin mappings are defined in [main/lora_sx1262.c](main/lora_sx1262.c), [main/modbus_sensor.c](main/modbus_sensor.c), and [main/display.c](main/display.c).
 
@@ -133,4 +173,4 @@ Hardware pin mappings are defined in [main/lora_sx1262.c](main/lora_sx1262.c), [
 
 The Modbus RTU transmitter and LoRa BACnet gateway have been tested as a complete wireless link.
 
-The SEN54 configuration preserves the original sensor acquisition and telemetry behavior. Both configurations use the same 26-byte packet format and 10-second transmission interval, with sensor-specific measurement handling as described above.
+The SEN54 configuration preserves the original sensor acquisition and telemetry behavior. Both configurations use the same 26-byte packet format and 2-second transmission interval, with sensor-specific measurement handling as described above.

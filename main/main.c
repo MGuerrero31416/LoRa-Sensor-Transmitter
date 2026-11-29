@@ -19,7 +19,7 @@
 
 const char FIRMWARE_REVISION[] = "2.0.0";
 const char FIRMWARE_DATE[] = "2026_09_25";
-#define TRANSMIT_PERIOD_MS 2000
+#define TRANSMIT_PERIOD_MS 5000
 
 static const char *TAG = "lora_tx";
 
@@ -54,6 +54,7 @@ static void wait_for_next_transmission(bool measurement_available, TickType_t *n
 /* Main sensor loop: initialize peripherals, build a telemetry packet, and periodically transmit it. */
 void app_main(void)
 {
+    ESP_ERROR_CHECK(lora_init());
     esp_err_t display_error = display_init();
     if (display_error != ESP_OK) {
         ESP_LOGE(TAG, "OLED unavailable: %s; continuing without display", esp_err_to_name(display_error));
@@ -71,7 +72,6 @@ void app_main(void)
         display_error = display_show_unavailable_with_recovery(display_error);
     }
 #endif
-    ESP_ERROR_CHECK(lora_init());
     ESP_LOGI(TAG, "========================================");
     ESP_LOGI(TAG, "Application configuration");
     ESP_LOGI(TAG, "Firmware revision: %s", FIRMWARE_REVISION);

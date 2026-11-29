@@ -18,8 +18,9 @@
 #define LORA_BUSY_GPIO 13
 #define LORA_DIO1_GPIO 14
 #define LORA_PA_POWER_GPIO 7
-#define LORA_PA_EN_GPIO 2
-#define LORA_PA_TX_EN_GPIO 46
+#define LORA_PA_CSD_GPIO 2
+#define LORA_PA_CTX_GPIO 5
+#define BOARD_VEXT_GPIO 36
 #define TRANSMIT_TIMEOUT_MS 5000
 
 #define SX1262_CMD_SET_STANDBY 0x80
@@ -109,16 +110,16 @@ static esp_err_t lora_read_command(uint8_t command, uint8_t *response, size_t re
 static void lora_fem_set_rx(void)
 {
     gpio_set_level(LORA_PA_POWER_GPIO, 1);
-    gpio_set_level(LORA_PA_EN_GPIO, 1);
-    gpio_set_level(LORA_PA_TX_EN_GPIO, 0);
+    gpio_set_level(LORA_PA_CSD_GPIO, 1);
+    gpio_set_level(LORA_PA_CTX_GPIO, 0);
 }
 
 static void lora_fem_set_tx(void)
 {
     gpio_set_level(LORA_PA_POWER_GPIO, 1);
-    gpio_set_level(LORA_PA_EN_GPIO, 1);
+    gpio_set_level(LORA_PA_CSD_GPIO, 1);
     vTaskDelay(pdMS_TO_TICKS(1));
-    gpio_set_level(LORA_PA_TX_EN_GPIO, 1);
+    gpio_set_level(LORA_PA_CTX_GPIO, 1);
     vTaskDelay(pdMS_TO_TICKS(2));
 }
 
@@ -126,10 +127,17 @@ esp_err_t lora_init(void)
 {
     gpio_config_t outputs = {
         .pin_bit_mask = (1ULL << LORA_RESET_GPIO) | (1ULL << LORA_PA_POWER_GPIO) |
-                        (1ULL << LORA_PA_EN_GPIO) | (1ULL << LORA_PA_TX_EN_GPIO),
+                        (1ULL << LORA_PA_CSD_GPIO) | (1ULL << LORA_PA_CTX_GPIO) |
+                        (1ULL << BOARD_VEXT_GPIO),
         .mode = GPIO_MODE_OUTPUT,
     };
     ESP_RETURN_ON_ERROR(gpio_config(&outputs), TAG, "output GPIO setup failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(BOARD_VEXT_GPIO, 0), TAG, "VEXT enable failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(LORA_PA_CTX_GPIO, 0), TAG, "FEM CTX setup failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(LORA_PA_CSD_GPIO, 0), TAG, "FEM shutdown failed");
+    ESP_RETURN_ON_ERROR(gpio_set_level(LORA_PA_POWER_GPIO, 1), TAG, "FEM power enable failed");
+    vTaskDelay(pdMS_TO_TICKS(1));
+    lora_fem_set_rx();
 
     gpio_config_t inputs = {
         .pin_bit_mask = (1ULL << LORA_BUSY_GPIO),
@@ -145,8 +153,6 @@ esp_err_t lora_init(void)
     ESP_RETURN_ON_ERROR(gpio_install_isr_service(0), TAG, "GPIO ISR setup failed");
     ESP_RETURN_ON_ERROR(gpio_isr_handler_add(LORA_DIO1_GPIO, lora_dio1_isr, NULL), TAG,
                         "DIO1 ISR registration failed");
-    lora_fem_set_rx();
-
     spi_bus_config_t bus = {
         .mosi_io_num = LORA_MOSI_GPIO,
         .miso_io_num = LORA_MISO_GPIO,
@@ -178,7 +184,15 @@ esp_err_t lora_init(void)
     const uint8_t pa_config[] = {0x04, 0x07, 0x00, 0x01};
     const uint8_t packet_type[] = {0x01};
     const uint8_t buffer_base[] = {0x00, 0x00};
-    const uint8_t modulation[] = {LORA_SPREADING_FACTOR, LORA_BANDWIDTH, LORA_CODING_RATE, 0x00};
+    static const uint8_t bandwidth_divisors[] = {64, 32, 16, 8, 4, 2, 1, 0, 48, 24, 12};
+    ESP_RETURN_ON_FALSE(LORA_BANDWIDTH < sizeof(bandwidth_divisors) &&
+                        bandwidth_divisors[LORA_BANDWIDTH] != 0,
+                        ESP_ERR_INVALID_ARG, TAG, "invalid LoRa bandwidth");
+    ESP_RETURN_ON_FALSE(LORA_SPREADING_FACTOR >= 5 && LORA_SPREADING_FACTOR <= 12,
+                        ESP_ERR_INVALID_ARG, TAG, "invalid spreading factor");
+    const uint8_t ldro =
+        (uint8_t)(((1U << LORA_SPREADING_FACTOR) * bandwidth_divisors[LORA_BANDWIDTH]) >= 8000U);
+    const uint8_t modulation[] = {LORA_SPREADING_FACTOR, LORA_BANDWIDTH, LORA_CODING_RATE, ldro};
     const uint8_t packet_params[] = {0x00, LORA_PREAMBLE_LENGTH, 0x00, LORA_PACKET_LEN, 0x01, 0x00};
     const uint8_t tx_params[] = {LORA_TX_POWER_DBM, 0x04};
     const uint32_t frequency = (uint32_t)(((uint64_t)LORA_FREQUENCY_HZ << 25) / 32000000ULL);

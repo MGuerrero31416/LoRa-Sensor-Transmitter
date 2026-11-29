@@ -17,7 +17,6 @@
 #define OLED_SDA_GPIO 17
 #define OLED_SCL_GPIO 18
 #define OLED_RESET_GPIO 21
-#define OLED_VEXT_GPIO 36
 
 static i2c_master_bus_handle_t display_bus;
 static i2c_master_dev_handle_t display_device;
@@ -104,7 +103,7 @@ esp_err_t display_init(void)
 {
     display_ready = false;
     const gpio_config_t output = {
-        .pin_bit_mask = (1ULL << OLED_VEXT_GPIO) | (1ULL << OLED_RESET_GPIO),
+        .pin_bit_mask = (1ULL << OLED_RESET_GPIO),
         .mode = GPIO_MODE_OUTPUT,
     };
     const i2c_master_bus_config_t bus_config = {
@@ -117,10 +116,7 @@ esp_err_t display_init(void)
     };
 
     ESP_RETURN_ON_ERROR(gpio_config(&output), TAG, "OLED GPIO setup failed");
-    gpio_set_level(OLED_VEXT_GPIO, 1);
     gpio_set_level(OLED_RESET_GPIO, 0);
-    vTaskDelay(pdMS_TO_TICKS(10));
-    gpio_set_level(OLED_VEXT_GPIO, 0);
     vTaskDelay(pdMS_TO_TICKS(10));
     if (display_bus == NULL) {
         ESP_RETURN_ON_ERROR(i2c_new_master_bus(&bus_config, &display_bus), TAG, "I2C bus setup failed");
